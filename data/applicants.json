@@ -1,0 +1,38 @@
+[
+  {
+    "applicationId": "APP-1001",
+    "name": "Asha Rao",
+    "dob": "1994-03-12",
+    "pan": "ABCDE1234F",
+    "mobile": "+919800000001",
+    "ekyc": { "nameMatches": true, "dobMatches": true },
+    "firstDeposit": 25000
+  },
+  {
+    "applicationId": "APP-1002",
+    "name": "Ivan Petrov",
+    "dob": "1979-11-02",
+    "pan": "FGHIJ5678K",
+    "mobile": "+919800000002",
+    "ekyc": { "nameMatches": true, "dobMatches": true },
+    "firstDeposit": 15000
+  },
+  {
+    "applicationId": "APP-1003",
+    "name": "Kabir Shah",
+    "dob": "1988-07-24",
+    "pan": "KLMNO9012P",
+    "mobile": "+919800000003",
+    "ekyc": { "nameMatches": true, "dobMatches": true },
+    "firstDeposit": 5000
+  },
+  {
+    "applicationId": "APP-1004",
+    "name": "Neha Gupta",
+    "dob": "1999-01-30",
+    "pan": "QRSTU3456V",
+    "mobile": "+919800000004",
+    "ekyc": { "nameMatches": false, "dobMatches": true },
+    "firstDeposit": 12000
+  }
+]

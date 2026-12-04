@@ -1,0 +1,8 @@
+{
+  "note": "Made-up names for the lab. Not a real sanctions or PEP list.",
+  "entries": [
+    { "name": "Ivan Petrov", "list": "sanctions" },
+    { "name": "Marta Kowalczyk", "list": "pep" },
+    { "name": "Dorian Vale", "list": "sanctions" }
+  ]
+}
