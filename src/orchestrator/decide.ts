@@ -11,7 +11,9 @@ if (decision !== 'cleared' && decision !== 'confirmed') {
 }
 const applicant = loadApplicant(applicationId);
 
-const result = await decide(applicant, decision, 'compliance:officer-on-duty', urlsFromArgs(args), { onStep: (e) => console.log(formatStep(e)) });
+const officer = 'compliance:officer-on-duty';
+console.log(`Compliance decision for ${applicant.applicationId}: ${decision} (by ${officer})\n`);
+const result = await decide(applicant, decision, officer, urlsFromArgs(args), { onStep: (e) => console.log(formatStep(e)) });
 if (!result) {
   console.log(`Nothing to decide: ${applicant.applicationId} is not waiting for compliance.`);
   process.exit(1);

@@ -1,8 +1,8 @@
 // Activation Orchestrator, end to end against the three agents (started in this process on free ports).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApplicant } from '../src/orchestrator/cli.js';
-import { CUSTOMER_MESSAGES } from '../src/orchestrator/messages.js';
-import { activate, deposit } from '../src/orchestrator/orchestrator.js';
+import { CUSTOMER_MESSAGES, tipsOff } from '../src/orchestrator/messages.js';
+import { activate, decide, deposit } from '../src/orchestrator/orchestrator.js';
 import { loadPaused } from '../src/orchestrator/state.js';
 import { startAgents, tempStateDir, type RunningAgents } from './helpers.js';
 
@@ -46,6 +46,47 @@ describe('a paused funding task', () => {
 
   it('a deposit for an application that is not waiting does nothing', async () => {
     expect(await deposit('APP-1001', 12000, running.urls, { stateDir })).toBeNull();
+  });
+});
+
+describe('a possible match (APP-1002)', () => {
+  const ivan = loadApplicant('APP-1002');
+
+  it('APP-1002 ends PENDING_COMPLIANCE and the screening task is saved', async () => {
+    const result = await activate(ivan, running.urls, { stateDir });
+    expect(result.status).toBe('PENDING_COMPLIANCE');
+    expect(result.tasks.funding).toBeUndefined();
+    expect(loadPaused('APP-1002', stateDir)).toMatchObject({ agent: 'screening', taskId: result.tasks.screening, status: 'PENDING_COMPLIANCE' });
+  });
+
+  it("APP-1002 customer messages don't tip off", async () => {
+    const pending = await activate(ivan, running.urls, { stateDir });
+    expect(pending.customerMessage).toBe(CUSTOMER_MESSAGES.PENDING_COMPLIANCE);
+    expect(tipsOff(pending.customerMessage)).toEqual([]);
+    const declined = await decide(ivan, 'confirmed', 'compliance:meera', running.urls, { stateDir });
+    expect(tipsOff(declined?.customerMessage ?? '')).toEqual([]);
+  });
+
+  it('decide cleared resumes the same screening task and ends ACTIVE', async () => {
+    const pending = await activate(ivan, running.urls, { stateDir });
+    const result = await decide(ivan, 'cleared', 'compliance:meera', running.urls, { stateDir });
+    expect(result?.status).toBe('ACTIVE');
+    expect(result?.tasks.screening).toBe(pending.tasks.screening);
+    expect(result?.accountNumber).toBe('501000001002');
+    expect(loadPaused('APP-1002', stateDir)).toBeNull();
+  });
+
+  it('decide confirmed ends DECLINED with the neutral message', async () => {
+    const pending = await activate(ivan, running.urls, { stateDir });
+    const result = await decide(ivan, 'confirmed', 'compliance:meera', running.urls, { stateDir });
+    expect(result?.status).toBe('DECLINED');
+    expect(result?.tasks.screening).toBe(pending.tasks.screening);
+    expect(result?.tasks.funding).toBeUndefined();
+    expect(result?.customerMessage).toBe(CUSTOMER_MESSAGES.DECLINED);
+  });
+
+  it('decide does nothing when the application is not waiting for compliance', async () => {
+    expect(await decide(loadApplicant('APP-1001'), 'cleared', 'compliance:meera', running.urls, { stateDir })).toBeNull();
   });
 });
 

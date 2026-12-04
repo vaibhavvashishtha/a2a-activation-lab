@@ -151,14 +151,15 @@ function stopped(run: Run, agent: AgentName, task: Task, stateDir?: string): Act
   const reason = readText(task.status?.message);
   switch (stateOf(task)) {
     case TaskState.TASK_STATE_REJECTED:
-      // The agent said no: pass its reason on to the customer.
-      return run.finish(agent === 'kyc' ? 'NEEDS_KYC_RETRY' : 'DECLINED', { customerMessage: reason, reason });
-    case TaskState.TASK_STATE_INPUT_REQUIRED:
-      if (agent === 'funding') {
-        savePaused({ applicationId: run.applicationId, agent, taskId: task.id, contextId: task.contextId, status: 'AWAITING_DEPOSIT', pausedAt: new Date().toISOString() }, stateDir);
-        return run.finish('AWAITING_DEPOSIT', { reason });
-      }
-      return run.finish('ON_HOLD', { reason: `${agent} asked for input, and the orchestrator doesn't handle that yet: ${reason}` });
+      // Only a KYC mismatch may tell the customer why. Anything else gets the fixed message (no tipping off).
+      if (agent === 'kyc') return run.finish('NEEDS_KYC_RETRY', { customerMessage: reason, reason });
+      return run.finish('DECLINED', { reason });
+    case TaskState.TASK_STATE_INPUT_REQUIRED: {
+      const status = agent === 'funding' ? 'AWAITING_DEPOSIT' : agent === 'screening' ? 'PENDING_COMPLIANCE' : null;
+      if (!status) return run.finish('ON_HOLD', { reason: `${agent} asked for input, and the orchestrator doesn't handle that: ${reason}` });
+      savePaused({ applicationId: run.applicationId, agent, taskId: task.id, contextId: task.contextId, status, pausedAt: new Date().toISOString() }, stateDir);
+      return run.finish(status, { reason });
+    }
     default:
       return run.finish('ON_HOLD', { reason: `${agent} ended in ${shortState(stateOf(task))}` });
   }
@@ -209,8 +210,22 @@ export async function deposit(applicationId: string, amount: number, urls: Agent
 }
 
 // npm run decide: a compliance officer's decision on a paused screening task. null = nothing is waiting for one.
-// Nothing pauses at screening yet, so there is never anything to decide (tasks/T-303.md builds this).
+// The decision goes to the SAME screening task; cleared → funding, confirmed → DECLINED (neutral message).
 export async function decide(applicant: Applicant, decision: 'cleared' | 'confirmed', officer: string, urls: AgentUrls = DEFAULT_URLS, options: RunOptions = {}): Promise<ActivationResult | null> {
-  void [applicant, decision, officer, urls, options];
-  return null;
+  const paused = loadPaused(applicant.applicationId, options.stateDir);
+  if (paused?.agent !== 'screening') return null;
+  const run = new Run(applicant.applicationId, options);
+  const clients = await discover(urls, run, ['screening', 'funding']);
+  if (!clients) return run.finish('ON_HOLD', { reason: 'an agent is unreachable; nothing was sent' });
+  try {
+    clearPaused(applicant.applicationId, options.stateDir);
+    const screening = await send(clients, 'screening', { decision, officer }, run, paused);
+    if (stateOf(screening) !== TaskState.TASK_STATE_COMPLETED) return stopped(run, 'screening', screening, options.stateDir);
+    const outcome = artifactData(screening, 'screening-result')?.outcome;
+    if (outcome !== 'CLEARED') return run.finish('DECLINED', { reason: `compliance decided ${String(outcome)} (${officer})` });
+    return await fund(clients, run, fundingInput(applicant));
+  } catch (error) {
+    savePaused(paused, options.stateDir);
+    return run.finish('ON_HOLD', { reason: `an agent call failed: ${(error as Error).message}` });
+  }
 }
