@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { fundingCard } from '../src/agents/funding/card.js';
 import { kycCard } from '../src/agents/kyc/card.js';
+import { screeningCard } from '../src/agents/screening/card.js';
 import { checkCard } from '../src/shared/card-check.js';
 
 const failures = (rules: { ok: boolean; text: string }[]) => rules.filter((r) => !r.ok).map((r) => r.text);
@@ -13,6 +14,10 @@ describe('Agent Cards', () => {
 
   it('the Funding Agent card passes every rule', () => {
     expect(failures(checkCard(fundingCard(4103), 4103))).toEqual([]);
+  });
+
+  it('the Screening Agent card passes every rule', () => {
+    expect(failures(checkCard(screeningCard(4102), 4102, { humanDecision: true }))).toEqual([]);
   });
 
   it('a skill without examples fails', () => {
