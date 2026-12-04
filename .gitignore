@@ -6,3 +6,6 @@ node_modules/
 work/
 .venv/
 __pycache__/
+
+# Instructor notes stay on the instructor's machine
+docs/instructor/
