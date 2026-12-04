@@ -181,10 +181,12 @@ export async function activate(applicant: Applicant, urls: AgentUrls = DEFAULT_U
   const clients = await discover(urls, run);
   if (!clients) return run.finish('ON_HOLD', { reason: 'an agent is unreachable; nothing was sent' });
   try {
-    const kyc = await send(clients, 'kyc', { applicationId: applicant.applicationId, name: applicant.name, dob: applicant.dob, ekyc: applicant.ekyc }, run);
+    // KYC and screening don't depend on each other: start both, wait for both. KYC's answer wins if both stop.
+    const [kyc, screening] = await Promise.all([
+      send(clients, 'kyc', { applicationId: applicant.applicationId, name: applicant.name, dob: applicant.dob, ekyc: applicant.ekyc }, run),
+      send(clients, 'screening', { applicationId: applicant.applicationId, name: applicant.name, dob: applicant.dob, pan: applicant.pan }, run),
+    ]);
     if (stateOf(kyc) !== TaskState.TASK_STATE_COMPLETED) return stopped(run, 'kyc', kyc, options.stateDir);
-
-    const screening = await send(clients, 'screening', { applicationId: applicant.applicationId, name: applicant.name, dob: applicant.dob, pan: applicant.pan }, run);
     if (stateOf(screening) !== TaskState.TASK_STATE_COMPLETED) return stopped(run, 'screening', screening, options.stateDir);
 
     return await fund(clients, run, fundingInput(applicant));

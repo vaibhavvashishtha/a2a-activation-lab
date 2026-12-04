@@ -17,15 +17,23 @@ describe('activate', () => {
     expect(result.status).toBe('ACTIVE');
     expect(result.accountNumber).toBe('501000001001');
     expect(result.customerMessage).toBe(CUSTOMER_MESSAGES.ACTIVE);
-    expect(result.timeline.filter((e) => e.direction === '←' && e.method === 'SendMessage').map((e) => `${e.agent} ${e.state}`))
-      .toEqual(['kyc COMPLETED', 'screening COMPLETED', 'funding COMPLETED']);
+    expect(result.timeline.filter((e) => e.direction === '←' && e.method === 'SendMessage').map((e) => `${e.agent} ${e.state}`).sort())
+      .toEqual(['funding COMPLETED', 'kyc COMPLETED', 'screening COMPLETED']);
   });
 
-  it('APP-1004 ends NEEDS_KYC_RETRY and stops before screening', async () => {
+  it('APP-1004 ends NEEDS_KYC_RETRY and never reaches funding', async () => {
     const result = await activate(loadApplicant('APP-1004'), running.urls, { stateDir });
     expect(result.status).toBe('NEEDS_KYC_RETRY');
     expect(result.customerMessage).toBe(CUSTOMER_MESSAGES.NEEDS_KYC_RETRY);
-    expect(Object.keys(result.tasks)).toEqual(['kyc']);
+    expect(result.tasks.funding).toBeUndefined();
+  });
+
+  it('KYC and screening start before either finishes', async () => {
+    const result = await activate(loadApplicant('APP-1001'), running.urls, { stateDir });
+    const calls = result.timeline.filter((e) => e.method === 'SendMessage').map((e) => `${e.agent} ${e.direction}`);
+    expect(calls.slice(0, 2).sort()).toEqual(['kyc →', 'screening →']);
+    expect(calls.slice(2, 4).sort()).toEqual(['kyc ←', 'screening ←']);
+    expect(calls.slice(4)).toEqual(['funding →', 'funding ←']);
   });
 });
 
