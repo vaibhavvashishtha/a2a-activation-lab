@@ -2,8 +2,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TaskState } from '@a2a-js/sdk';
 import type { Client } from '@a2a-js/sdk/client';
-import { artifactData, readData } from '../src/shared/a2a.js';
-import { connect, sendTask, startAgents, type RunningAgents } from './helpers.js';
+import { artifactData, readData, readText, shortState } from '../src/shared/a2a.js';
+import { connect, request, sendTask, startAgents, type RunningAgents } from './helpers.js';
 
 let running: RunningAgents;
 let funding: Client;
@@ -39,5 +39,22 @@ describe('Funding Agent', () => {
     const again = await sendTask(funding, { deposit: 9000 }, { taskId: paused.id, contextId: paused.contextId });
     expect(again.id).toBe(paused.id);
     expect(again.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED);
+  });
+
+  it('streams SUBMITTED → WORKING (Deposit received) → … → COMPLETED in order', async () => {
+    const seen: string[] = [];
+    for await (const event of funding.sendMessageStream(request({ applicationId: 'APP-1001', firstDeposit: 25000 }))) {
+      const p = event.payload;
+      if (p?.$case === 'task') seen.push(`task ${shortState(p.value.status?.state)}`);
+      if (p?.$case === 'statusUpdate') seen.push(`statusUpdate ${shortState(p.value.status?.state)} ${readText(p.value.status?.message)}`.trim());
+      if (p?.$case === 'artifactUpdate') seen.push(`artifactUpdate ${p.value.artifact?.name}`);
+    }
+    expect(seen).toEqual([
+      'task SUBMITTED',
+      'statusUpdate WORKING Deposit received',
+      'statusUpdate WORKING Issuing account number',
+      'artifactUpdate account',
+      'statusUpdate COMPLETED Account 501000001001 is active',
+    ]);
   });
 });
