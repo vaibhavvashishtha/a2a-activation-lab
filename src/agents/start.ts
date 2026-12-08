@@ -19,6 +19,7 @@ const AGENTS: Record<AgentName, { card: (port: number) => AgentCard; executor: (
 export interface StartOptions {
   only?: AgentName[];
   freePorts?: boolean; // pick free ports instead of 4101–4103
+  ports?: Partial<Record<AgentName, number>>; // fixed ports for some agents (the demo UI restarts an agent on its old port)
   wireLog?: boolean;
   log?: (line: string) => void;
 }
@@ -34,7 +35,7 @@ export async function startAgents(options: StartOptions = {}): Promise<RunningAg
   const agents: Partial<Record<AgentName, RunningAgent>> = {};
   const urls = {} as Record<AgentName, string>;
   for (const name of AGENT_NAMES) {
-    const port = options.freePorts ? await freePort() : PORTS[name];
+    const port = options.ports?.[name] ?? (options.freePorts ? await freePort() : PORTS[name]);
     urls[name] = `http://localhost:${port}`;
     if (!only.includes(name)) continue;
     const { card, executor } = AGENTS[name];

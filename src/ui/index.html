@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo Bank · Account activation over A2A</title>
+<!-- The demo UI (npm run ui). Plain HTML and JS, no build step. It calls /api/* on the UI server, which runs the
+     orchestrator; every A2A call you see here really went over the network to an agent. -->
+<style>
+:root {
+  --bg: #f3f5f9; --surface: #ffffff; --sunken: #e9edf4; --ink: #121826; --muted: #586176; --line: #d4dae5;
+  --accent: #2b4fd8; --accent-soft: #e2e8ff;
+  --ok: #157347; --ok-soft: #dbf1e5; --warn: #8f5600; --warn-soft: #fbedd3; --bad: #b42b29; --bad-soft: #fbe0de;
+  --info: #475569; --info-soft: #e5e9f0;
+  --on-accent: #ffffff;
+  --code-bg: #0f1420; --code-ink: #dbe3f1; --code-key: #8fb4ff; --code-str: #a6e3a1; --code-num: #f9c97a; --code-mut: #7e8aa2;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1118; --surface: #151b25; --sunken: #1b2230; --ink: #e5e9f1; --muted: #98a2b5; --line: #2a3344;
+    --accent: #8ea8ff; --accent-soft: #1e2a4f;
+    --ok: #5fd19b; --ok-soft: #12352a; --warn: #f0b75a; --warn-soft: #3a2a10; --bad: #ff8a85; --bad-soft: #3d1a1b;
+    --info: #a7b1c4; --info-soft: #222a38; --code-bg: #090c12; --on-accent: #0d1118;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font); }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--sunken); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+.btn.small { padding: 3px 9px; font-size: 13px; }
+.btn.good { border-color: var(--ok); color: var(--ok); }
+.btn.bad { border-color: var(--bad); color: var(--bad); }
+
+.pill { display: inline-block; font: 600 11.5px/1 var(--mono); padding: 4px 7px; border-radius: 6px; background: var(--info-soft); color: var(--info); white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--accent-soft); color: var(--accent); }
+
+/* Header */
+header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.head-in { max-width: 1600px; margin: 0 auto; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.brand { margin-right: auto; }
+.brand h1 { font-size: 19px; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; }
+.controls label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.controls select { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--surface); }
+
+main { max-width: 1600px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 16px; }
+
+/* Agents */
+.agents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.agent { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.agent.down { border-style: dashed; opacity: .8; }
+.agent-top { display: flex; align-items: center; gap: 8px; }
+.agent-top h3 { font-size: 16px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); flex: none; }
+.agent.down .dot { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+.agent-top .where { margin-left: auto; color: var(--muted); }
+.agent .desc { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agent .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.agent .actions { display: flex; gap: 6px; margin-top: 2px; }
+
+/* Layout */
+.cols { display: grid; grid-template-columns: 300px minmax(0, 1fr) 440px; gap: 16px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.panel-head { display: flex; align-items: center; gap: 8px; }
+.panel-head .right { margin-left: auto; }
+
+/* Applications */
+.apps { display: grid; gap: 10px; }
+.app { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 7px; }
+.app.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.app-top { display: flex; align-items: baseline; gap: 8px; }
+.app-top strong { font-size: 15px; }
+.app-top .id { color: var(--muted); }
+.app .hint { color: var(--muted); font-size: 13px; }
+.app .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.app input[type=number] { width: 92px; border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; background: var(--surface); }
+.app .waiting { font-size: 12.5px; color: var(--warn); }
+
+/* Sequence diagram */
+.seq-title { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.seq-title .what { font-weight: 600; }
+.lanes, .seq { position: relative; }
+.lanes { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; gap: 0; }
+.lane-h { padding: 6px 4px; font-weight: 600; font-size: 13.5px; }
+.lane-h small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.lane-h.orch { color: var(--accent); }
+.seq { min-height: 240px; padding: 4px 0 8px;
+  background-image:
+    linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)),
+    linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line));
+  background-size: 2px 100%; background-repeat: no-repeat;
+  background-position: 12.5% 0, 37.5% 0, 62.5% 0, 87.5% 0;
+}
+.seq .empty { position: absolute; inset: 40px 0 auto; text-align: center; color: var(--muted); }
+.step { position: relative; height: 50px; }
+.step .n { position: absolute; left: 0; top: 17px; width: 22px; text-align: right; color: var(--muted); font: 11px var(--mono); }
+.arrow { position: absolute; top: 24px; height: 2px; background: var(--ink); }
+.arrow::after { content: ""; position: absolute; top: -5px; border: 6px solid transparent; }
+.arrow.right::after { right: -2px; border-left: 9px solid var(--ink); border-right: 0; }
+.arrow.left::after { left: -2px; border-right: 9px solid var(--ink); border-left: 0; }
+.arrow.reply { background: repeating-linear-gradient(90deg, var(--muted) 0 6px, transparent 6px 10px); }
+.arrow.reply::after { border-right-color: var(--muted); }
+.arrow.card { background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 7px); }
+.arrow.card::after { border-right-color: var(--muted); }
+.step .label { position: absolute; left: calc(12.5% + 10px); max-width: calc(87.5% - 14px); top: 1px; background: var(--surface); padding: 0 4px 0 2px; border-radius: 4px; display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.step .detail { position: absolute; left: calc(12.5% + 10px); max-width: calc(87.5% - 14px); top: 29px; background: var(--surface); padding: 0 4px 0 2px; border-radius: 4px; font: 12px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.update { height: 30px; }
+.step.update .bubble { position: absolute; top: 5px; left: calc(12.5% + 10px); max-width: calc(87.5% - 14px); font: 12px var(--mono); background: var(--sunken); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.update .bubble b { font-weight: 600; }
+.who-kyc { color: #2b6cd8; } .who-screening { color: #b06a00; } .who-funding { color: #15803d; }
+@media (prefers-color-scheme: dark) { .who-kyc { color: #8fb4ff; } .who-screening { color: #f9c97a; } .who-funding { color: #a6e3a1; } }
+.step.note { height: 34px; }
+.step.note .text { position: absolute; left: 0; right: 0; top: 6px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* Result */
+.result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.result[hidden] { display: none; }
+.box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.box h3 { font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.status-big { font: 700 20px var(--mono); }
+.status-big.ok { color: var(--ok); } .status-big.warn { color: var(--warn); } .status-big.bad { color: var(--bad); } .status-big.info { color: var(--info); }
+.phone { background: var(--sunken); border-radius: 14px; padding: 10px; }
+.sms { background: var(--surface); border: 1px solid var(--line); border-radius: 12px 12px 12px 4px; padding: 9px 12px; font-size: 15px; }
+.check { font-size: 13px; }
+.check.ok { color: var(--ok); } .check.bad { color: var(--bad); font-weight: 600; }
+.op-note { font-size: 13.5px; }
+.op-note em { color: var(--muted); font-style: normal; }
+.tasks { font: 12px var(--mono); color: var(--muted); display: grid; gap: 2px; }
+
+/* Wire */
+.tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tabs button { border: 0; background: none; padding: 5px 12px; cursor: pointer; font-size: 13.5px; }
+.tabs button[aria-selected=true] { background: var(--ink); color: var(--bg); }
+.wire[hidden] { display: none; }
+.wire { max-height: calc(100vh - 290px); min-height: 300px; overflow: auto; display: grid; gap: 8px; align-content: start; }
+.xchg { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.xchg summary { list-style: none; cursor: pointer; padding: 8px 10px; display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.xchg summary::-webkit-details-marker { display: none; }
+.xchg summary::before { content: "▸"; color: var(--muted); }
+.xchg[open] summary::before { content: "▾"; }
+.xchg summary .status { margin-left: auto; color: var(--muted); font: 12px var(--mono); }
+.xchg .sub { padding: 2px 10px 0; font: 600 11.5px var(--mono); color: var(--muted); letter-spacing: .04em; }
+pre.json { margin: 4px 10px 10px; padding: 10px; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; font: 12px/1.5 var(--mono); overflow: auto; max-height: 420px; }
+pre.json .k { color: var(--code-key); } pre.json .s { color: var(--code-str); } pre.json .num { color: var(--code-num); } pre.json .m { color: var(--code-mut); }
+.log { font: 12.5px/1.6 var(--mono); background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; }
+.log .kyc { color: #8fb4ff; } .log .screening { color: #f9c97a; } .log .funding { color: #a6e3a1; }
+.muted { color: var(--muted); font-size: 13.5px; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 600; z-index: 10; max-width: 90vw; }
+.toast[hidden] { display: none; }
+
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(760px, 92vw); background: var(--surface); color: var(--ink); }
+dialog::backdrop { background: rgba(10, 14, 22, .5); }
+dialog .dlg-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+dialog .dlg-head .btn { margin-left: auto; }
+dialog pre.json { max-height: 70vh; margin: 12px; }
+
+@media (max-width: 1250px) {
+  .cols { grid-template-columns: 280px minmax(0, 1fr); }
+  .cols > :last-child { grid-column: 1 / -1; }
+  .wire { max-height: 520px; }
+}
+@media (max-width: 820px) {
+  .cols, .agents, .result { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="head-in">
+    <div class="brand">
+      <h1>Demo Bank · Account activation over A2A</h1>
+      <p>Three agents, one orchestrator, protocol v1.0. Every call below really goes over the network.</p>
+    </div>
+    <div class="controls">
+      <span class="pill" id="mode">…</span>
+      <label><input type="checkbox" id="stream"> Stream updates</label>
+      <label>Pace <select id="pace">
+        <option value="0">instant</option>
+        <option value="450" selected>0.45 s per step</option>
+        <option value="900">0.9 s per step</option>
+      </select></label>
+      <button class="btn" id="reset" type="button" title="Forget every application's progress">Reset all</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="agents" id="agents" aria-label="Agents"></section>
+
+  <div class="cols">
+    <section class="panel" aria-labelledby="apps-h">
+      <div class="panel-head"><h2 id="apps-h">Applications</h2></div>
+      <div class="apps" id="apps"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="seq-h">
+      <div class="panel-head"><h2 id="seq-h">Conversation</h2></div>
+      <div class="seq-title" id="seqTitle"><span class="muted">Pick an application and press Activate.</span></div>
+      <div class="lanes" aria-hidden="true">
+        <div class="lane-h orch">Orchestrator<small>A2A client</small></div>
+        <div class="lane-h">KYC Agent<small id="lane-kyc">identity</small></div>
+        <div class="lane-h">Screening Agent<small id="lane-screening">compliance</small></div>
+        <div class="lane-h">Funding Agent<small id="lane-funding">core banking</small></div>
+      </div>
+      <div class="seq" id="seq" role="log" aria-live="polite"><div class="empty">Nothing sent yet.</div></div>
+      <div class="result" id="result" hidden>
+        <div class="box">
+          <h3>Application</h3>
+          <div class="status-big" id="resStatus"></div>
+          <div id="resAccount" class="mono"></div>
+          <div class="op-note" id="resNote"></div>
+          <div class="tasks" id="resTasks"></div>
+        </div>
+        <div class="box">
+          <h3>Customer sees</h3>
+          <div class="phone"><div class="sms" id="resMsg"></div></div>
+          <div class="check" id="resCheck"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="wire-h">
+      <div class="panel-head">
+        <h2 id="wire-h">On the wire</h2>
+        <div class="tabs right" role="tablist">
+          <button type="button" role="tab" id="tabRaw" aria-selected="true">JSON-RPC</button>
+          <button type="button" role="tab" id="tabLog" aria-selected="false">Agent log</button>
+        </div>
+      </div>
+      <div class="wire" id="raw"><p class="muted">The raw JSON-RPC request and response of every A2A call appears here.</p></div>
+      <div class="wire" id="log" hidden></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="cardDlg">
+  <div class="dlg-head"><strong id="cardDlgTitle">Agent Card</strong><span class="mono muted" id="cardDlgUrl"></span><button class="btn small" type="button" id="cardDlgClose">Close</button></div>
+  <pre class="json" id="cardDlgBody"></pre>
+</dialog>
+<div class="toast" id="toast" role="alert" hidden></div>
+
+<script>
+const AGENTS = ['kyc', 'screening', 'funding'];
+const AGENT_LABEL = { kyc: 'KYC Agent', screening: 'Screening Agent', funding: 'Funding Agent' };
+const HINTS = {
+  'APP-1001': 'Everything in order.',
+  'APP-1002': 'Name is on the watchlist.',
+  'APP-1003': 'First deposit is only ₹5,000.',
+  'APP-1004': "Name on the ID doesn't match.",
+};
+const STATUS_TONE = { ACTIVE: 'ok', PENDING_COMPLIANCE: 'warn', AWAITING_DEPOSIT: 'warn', NEEDS_KYC_RETRY: 'bad', DECLINED: 'bad', ON_HOLD: 'info' };
+const STATE_TONE = { COMPLETED: 'ok', FOUND: 'info', INPUT_REQUIRED: 'warn', REJECTED: 'bad', UNREACHABLE: 'bad', FAILED: 'bad', CANCELED: 'bad', WORKING: 'accent', SUBMITTED: 'accent' };
+const LANE = { kyc: 37.5, screening: 62.5, funding: 87.5 };
+
+let state = { agents: [], applicants: [], ownsAgents: false, wireLog: false, busy: false };
+let running = false;
+let currentApp = null;
+let stepCount = 0;
+let rawCount = 0;
+const queue = [];
+let draining = false;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, 4500);
+}
+
+function highlight(value) {
+  const json = esc(JSON.stringify(value, null, 2));
+  return json
+    .replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)/g, '<span class="k">$1</span>$2')
+    .replace(/(:\s*|\[\s*|^\s*)(&quot;(?:[^&]|&(?!quot;))*?&quot;)/gm, '$1<span class="s">$2</span>')
+    .replace(/(:\s*)(-?\d+(?:\.\d+)?|true|false|null)\b/g, '$1<span class="num">$2</span>')
+    .replace(/(&quot;… [^&]*?&quot;)/g, '<span class="m">$1</span>');
+}
+
+/* ---------- state ---------- */
+async function refresh() {
+  try {
+    const res = await fetch('/api/state');
+    state = await res.json();
+  } catch { return; }
+  renderAgents();
+  renderApps();
+  if (!state.ownsAgents && !$('log').dataset.noted) {
+    $('log').dataset.noted = '1';
+    $('log').insertAdjacentHTML('afterbegin', '<p class="muted">The agents run in <code>npm run agents</code>, so their wire log is in that terminal. Only a marker for each run appears here.</p>');
+  }
+  $('mode').textContent = state.ownsAgents ? 'Agents started by this page' : 'Agents from npm run agents';
+  $('mode').className = 'pill ' + (state.ownsAgents ? 'accent' : 'info');
+}
+
+const LANE_ROLE = { kyc: 'identity', screening: 'compliance', funding: 'core banking' };
+function renderAgents() {
+  for (const a of state.agents) $(`lane-${a.name}`).textContent = `:${new URL(a.url).port} · ${LANE_ROLE[a.name]}`;
+  $('agents').innerHTML = state.agents.map((a) => {
+    const card = a.card;
+    const port = new URL(a.url).port;
+    const iface = card?.supportedInterfaces?.find((i) => i.protocolBinding === 'JSONRPC');
+    const skills = (card?.skills ?? []).map((s) => `<span class="pill">${esc(s.id)}</span>`).join('');
+    const toggle = state.ownsAgents
+      ? `<button class="btn small ${a.up ? 'bad' : 'good'}" type="button" data-agent="${a.name}" data-act="${a.up ? 'stop' : 'start'}">${a.up ? 'Stop agent' : 'Start agent'}</button>`
+      : '';
+    return `<article class="agent ${a.up ? '' : 'down'}">
+      <div class="agent-top"><span class="dot" title="${a.up ? 'answering' : 'not answering'}"></span><h3>${esc(card?.name ?? AGENT_LABEL[a.name])}</h3><span class="where mono">:${port}</span></div>
+      <div class="desc">${a.up ? esc(card.description) : 'Not answering. An application that needs this agent stops before anything is sent.'}</div>
+      <div class="meta">${a.up ? `${skills}<span class="pill">${esc(iface?.protocolBinding ?? '?')} v${esc(iface?.protocolVersion ?? '?')}</span>${card.capabilities?.streaming ? '<span class="pill">streaming</span>' : ''}` : '<span class="pill bad">DOWN</span>'}</div>
+      <div class="actions"><button class="btn small" type="button" data-card="${a.name}" ${a.up ? '' : 'disabled'}>Agent Card</button>${toggle}</div>
+    </article>`;
+  }).join('');
+}
+
+function renderApps() {
+  // Keep any deposit amount being typed across the periodic refresh.
+  const typed = Object.fromEntries([...document.querySelectorAll('[id^="amt-"]')].map((i) => [i.id, i.value]));
+  const focused = document.activeElement?.id;
+  $('apps').innerHTML = state.applicants.map((a) => {
+    const tone = STATUS_TONE[a.status] ?? 'info';
+    const status = a.status ? `<span class="pill ${tone}">${esc(a.status)}</span>` : '<span class="pill">not started</span>';
+    let extra = '';
+    if (a.paused?.agent === 'screening') {
+      extra = `<div class="waiting">Screening task ${esc(a.paused.taskId.slice(0, 8))} is waiting for a compliance officer.</div>
+        <div class="row"><button class="btn small good" type="button" data-run="decide" data-decision="cleared" data-app="${a.applicationId}">Officer: cleared</button>
+        <button class="btn small bad" type="button" data-run="decide" data-decision="confirmed" data-app="${a.applicationId}">Officer: confirmed</button></div>`;
+    } else if (a.paused?.agent === 'funding') {
+      extra = `<div class="waiting">Funding task ${esc(a.paused.taskId.slice(0, 8))} is waiting for a deposit.</div>
+        <div class="row">₹<input type="number" min="1" step="1000" value="12000" id="amt-${a.applicationId}" aria-label="New deposit in rupees">
+        <button class="btn small good" type="button" data-run="deposit" data-app="${a.applicationId}">Send deposit</button></div>`;
+    }
+    return `<article class="app ${currentApp === a.applicationId ? 'current' : ''}">
+      <div class="app-top"><strong>${esc(a.name)}</strong><span class="id mono">${esc(a.applicationId)}</span></div>
+      <div class="hint">${esc(HINTS[a.applicationId] ?? '')}</div>
+      <div class="row">${status}<button class="btn small primary" type="button" data-run="activate" data-app="${a.applicationId}" style="margin-left:auto">Activate</button></div>
+      ${extra}
+    </article>`;
+  }).join('');
+  for (const [id, value] of Object.entries(typed)) if ($(id)) $(id).value = value;
+  if (focused?.startsWith('amt-') && $(focused)) $(focused).focus();
+  for (const b of document.querySelectorAll('[data-run]')) b.disabled = running;
+}
+
+/* ---------- running ---------- */
+async function run(body) {
+  if (running) return;
+  running = true;
+  currentApp = body.applicationId;
+  renderApps();
+  try {
+    const res = await fetch('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, runId: `run-${Date.now()}` }) });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); toast(e.error ?? `The run failed (${res.status})`); }
+  } catch (e) { toast(`Could not reach the UI server: ${e.message}`); }
+  await waitForQueue();
+  running = false;
+  await refresh();
+}
+
+async function waitForQueue() { while (draining || queue.length) await sleep(50); }
+
+function enqueue(event) {
+  queue.push(event);
+  if (!draining) drain();
+}
+
+async function drain() {
+  draining = true;
+  while (queue.length) {
+    const ev = queue.shift();
+    handle(ev);
+    const pace = Number($('pace').value);
+    if (pace && (ev.type === 'step' || ev.type === 'update')) await sleep(ev.type === 'update' ? pace / 2 : pace);
+  }
+  draining = false;
+}
+
+function handle(ev) {
+  switch (ev.type) {
+    case 'start': return startRun(ev);
+    case 'step': return addStep(ev.entry);
+    case 'update': return addUpdate(ev.agent, ev.text);
+    case 'raw': return addRaw(ev);
+    case 'wire': return addLog(ev.line);
+    case 'result': return showResult(ev);
+    case 'error': return toast(ev.error);
+    case 'agents': return refresh();
+    case 'reset': return clearAll();
+  }
+}
+
+function startRun(ev) {
+  stepCount = 0;
+  $('seq').innerHTML = '';
+  $('result').hidden = true;
+  const what = ev.action === 'activate' ? `Activate${ev.stream ? ' (streaming)' : ''}`
+    : ev.action === 'decide' ? `Compliance officer decides: ${ev.decision}`
+    : `New deposit: ₹${Number(ev.amount).toLocaleString('en-IN')}`;
+  const app = state.applicants.find((a) => a.applicationId === ev.applicationId);
+  $('seqTitle').innerHTML = `<span class="pill accent">${esc(ev.applicationId)}</span><span class="what">${esc(app?.name ?? '')}</span><span class="muted">${esc(what)}</span>`;
+  if (ev.action !== 'activate') note(ev.action === 'decide' ? 'A follow-up message to the SAME screening task it paused earlier' : 'A follow-up message to the SAME funding task it paused earlier');
+  addLog(`— ${ev.applicationId}: ${what} —`, true);
+  const raw = $('raw');
+  if (raw.querySelector('p.muted')) raw.innerHTML = '';
+  for (const d of raw.querySelectorAll('details[open]')) d.open = false;
+}
+
+function note(text) {
+  $('seq').insertAdjacentHTML('beforeend', `<div class="step note"><div class="text">${esc(text)}</div></div>`);
+}
+
+function addStep(e) {
+  stepCount++;
+  const x = LANE[e.agent] ?? 87.5;
+  const toAgent = e.direction === '→';
+  const isCard = e.method === 'GetAgentCard';
+  const cls = toAgent ? 'right' : `left ${isCard ? 'card' : 'reply'}`;
+  const tone = STATE_TONE[e.state] ?? 'info';
+  let label, detail;
+  if (isCard) {
+    label = `<span>Agent Card</span><span class="pill ${tone}">${esc(e.state)}</span>`;
+    detail = e.detail;
+  } else if (toAgent) {
+    label = `<strong>${esc(e.method)}</strong><span class="muted">→ ${esc(AGENT_LABEL[e.agent])}</span>`;
+    detail = e.taskId ? `follow-up on task ${e.taskId.slice(0, 8)}` : e.detail;
+  } else {
+    label = `<span class="pill ${tone}">${esc(e.state)}</span><span class="mono muted">task ${esc(e.taskId.slice(0, 8))}</span>`;
+    detail = e.detail;
+  }
+  $('seq').insertAdjacentHTML('beforeend', `<div class="step">
+    <span class="n">${stepCount}</span>
+    <div class="arrow ${cls}" style="left:12.5%;width:${x - 12.5}%"></div>
+    <div class="label">${label}</div>
+    <div class="detail" title="${esc(detail)}">${esc(detail)}</div>
+  </div>`);
+}
+
+function addUpdate(agent, text) {
+  $('seq').insertAdjacentHTML('beforeend', `<div class="step update"><div class="bubble" title="${esc(text)}"><b class="who-${esc(agent)}">${esc(AGENT_LABEL[agent] ?? agent)}</b> streams ${esc(text)}</div></div>`);
+}
+
+function showResult(ev) {
+  const r = ev.result;
+  const tone = STATUS_TONE[r.status] ?? 'info';
+  $('resStatus').textContent = r.status;
+  $('resStatus').className = `status-big ${tone}`;
+  $('resAccount').textContent = r.accountNumber ? `Account ${r.accountNumber}` : '';
+  $('resNote').innerHTML = r.reason ? `<em>Operator note (never sent to the customer):</em><br>${esc(r.reason)}` : '';
+  $('resTasks').innerHTML = Object.entries(r.tasks ?? {}).map(([a, id]) => `<span>${esc(a)} task ${esc(id)}</span>`).join('');
+  $('resMsg').textContent = r.customerMessage;
+  const words = ev.tippingOff ?? [];
+  $('resCheck').className = `check ${words.length ? 'bad' : 'ok'}`;
+  $('resCheck').textContent = words.length
+    ? `✗ Tipping off: the customer message mentions ${words.join(', ')}`
+    : '✓ No tipping off: nothing about sanctions, screening, PEP, watchlists or compliance';
+  $('result').hidden = false;
+}
+
+function addRaw(ev) {
+  rawCount++;
+  const raw = $('raw');
+  if (raw.querySelector('p.muted')) raw.innerHTML = '';
+  const label = AGENT_LABEL[ev.agent] ?? ev.agent;
+  const stream = String(ev.contentType).includes('event-stream');
+  for (const d of raw.querySelectorAll('details[open]')) d.open = false;
+  raw.insertAdjacentHTML('beforeend', `<details class="xchg" open>
+    <summary><span class="pill accent">${esc(ev.method)}</span><span>→ ${esc(label)}</span><span class="status">${ev.status} ${stream ? 'event-stream' : 'json'}</span></summary>
+    <div class="sub">REQUEST · POST ${esc(new URL(ev.url).pathname)}</div>
+    <pre class="json">${highlight(ev.request)}</pre>
+    <div class="sub">${stream ? 'RESPONSE · one JSON-RPC result per server-sent event' : 'RESPONSE'}</div>
+    <pre class="json">${highlight(ev.response)}</pre>
+  </details>`);
+  raw.scrollTop = raw.scrollHeight;
+}
+
+function addLog(line, divider = false) {
+  const log = $('log');
+  let pre = log.querySelector('.log');
+  if (!pre) { log.insertAdjacentHTML('beforeend', '<div class="log"></div>'); pre = log.querySelector('.log'); }
+  const m = /^\[(kyc|screening|funding)\]/.exec(line);
+  const html = m ? `<span class="${m[1]}">${esc(m[0])}</span>${esc(line.slice(m[0].length))}` : (divider ? `\n<b>${esc(line)}</b>` : esc(line));
+  pre.insertAdjacentHTML('beforeend', html + '\n');
+  log.scrollTop = log.scrollHeight;
+}
+
+function clearAll() {
+  $('seq').innerHTML = '<div class="empty">Nothing sent yet.</div>';
+  $('seqTitle').innerHTML = '<span class="muted">Pick an application and press Activate.</span>';
+  $('result').hidden = true;
+  $('raw').innerHTML = '<p class="muted">The raw JSON-RPC request and response of every A2A call appears here.</p>';
+  currentApp = null;
+  refresh();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.run) {
+    const body = { action: b.dataset.run, applicationId: b.dataset.app, stream: $('stream').checked };
+    if (b.dataset.decision) body.decision = b.dataset.decision;
+    if (b.dataset.run === 'deposit') body.amount = Number($(`amt-${b.dataset.app}`).value);
+    run(body);
+  } else if (b.dataset.card) {
+    const a = state.agents.find((x) => x.name === b.dataset.card);
+    $('cardDlgTitle').textContent = a.card.name;
+    $('cardDlgUrl').textContent = `${a.url}/.well-known/agent-card.json`;
+    $('cardDlgBody').innerHTML = highlight(a.card);
+    $('cardDlg').showModal();
+  } else if (b.dataset.act) {
+    b.disabled = true;
+    const res = await fetch(`/api/agents/${b.dataset.agent}/${b.dataset.act}`, { method: 'POST' });
+    if (!res.ok) toast((await res.json().catch(() => ({}))).error ?? 'Could not change the agent');
+    await refresh();
+  }
+});
+$('cardDlgClose').addEventListener('click', () => $('cardDlg').close());
+$('reset').addEventListener('click', async () => {
+  if (running) return;
+  await fetch('/api/reset', { method: 'POST' });
+});
+for (const [tab, other, show, hide] of [['tabRaw', 'tabLog', 'raw', 'log'], ['tabLog', 'tabRaw', 'log', 'raw']]) {
+  $(tab).addEventListener('click', () => {
+    $(tab).setAttribute('aria-selected', 'true'); $(other).setAttribute('aria-selected', 'false');
+    $(show).hidden = false; $(hide).hidden = true;
+    $(show).scrollTop = $(show).scrollHeight;
+  });
+}
+
+const events = new EventSource('/api/events');
+events.onmessage = (m) => { try { enqueue(JSON.parse(m.data)); } catch { /* ignore */ } };
+
+refresh();
+// Notice agents started or stopped in another terminal.
+setInterval(() => { if (!running) refresh(); }, 3000);
+</script>
+</body>
+</html>

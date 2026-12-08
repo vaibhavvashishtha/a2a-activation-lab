@@ -66,6 +66,7 @@ line that shows it: [docs/a2a-primer.md](docs/a2a-primer.md).
 | `npm run deposit -- APP-1003 12000` | A new deposit for the paused funding task (same task id) |
 | `npm run decide -- APP-1002 cleared` | The compliance officer's decision for the paused screening task (`confirmed` to decline) |
 | `npm run trace -- APP-1001` | Like activate, plus the raw JSON-RPC request and response of each call |
+| `npm run ui` | The demo UI at http://localhost:4180 (this branch only; see below) |
 | `npm run evidence` | The gate: starts its own agents, runs every case, prints READY TO SHIP or what's missing |
 | `npm test` / `npm run typecheck` / `npm run check` | vitest / `tsc --noEmit` / both |
 | `npm run task -- T-301` / `npm run scope` | Set the current task card / check your diff stays inside it |
@@ -73,6 +74,28 @@ line that shows it: [docs/a2a-primer.md](docs/a2a-primer.md).
 
 `activate`, `decide`, `deposit` and `trace` accept `--kyc URL`, `--screening URL` and `--funding URL` to point at
 another agent (the `extra/python-kyc` branch uses `--kyc http://localhost:4111`).
+
+## Demo UI (`npm run ui`)
+
+The `extra/ui` branch adds a browser page for showing the protocol to a room. It runs the same orchestrator as
+`npm run activate`, so every arrow on the page is a real A2A call over the network.
+
+```bash
+npm run ui              # then open http://localhost:4180
+```
+
+- **Agents:** each agent's card, skills and interface, with its full Agent Card one click away.
+- **Applications:** Activate any applicant. A paused task shows its own resume buttons: the officer's decision for
+  APP-1002, a new deposit for APP-1003.
+- **Conversation:** a sequence diagram of the run (card discovery, each `SendMessage`, each task state), paced so the
+  room can follow. Tick *Stream updates* to use `SendStreamingMessage` and see every status update.
+- **Result:** the application status and operator note beside what the customer sees, with a tipping-off check.
+- **On the wire:** the raw JSON-RPC request and response of every call, and the agents' wire log.
+
+If `npm run agents` is not running, the page starts the three agents itself and can stop and start each one (stop
+the Screening Agent, then Activate, to show ON_HOLD). If `npm run agents` is already running, the page uses those
+agents and their wire log stays in that terminal. `-- --port 4190` changes the page's port. Paused tasks are shared
+with `npm run decide` and `npm run deposit` through `.state/`.
 
 ## Agent Card rules (`npm run cards -- --check`)
 
@@ -88,6 +111,7 @@ as JSON. The Screening Agent's card must also say that a possible match is decid
 | `lab/after-T-301`, `lab/after-T-302` | Checkpoints: main plus the cards up to that one |
 | `solution` | main plus T-301 … T-305, one commit per card (`T-30x: …`) |
 | `extra/python-kyc` | The KYC Agent rewritten with the A2A Python SDK, on port 4111 |
+| `extra/ui` | `solution` plus the demo UI (`npm run ui`) |
 
 Fallback for any card: `git restore --source='origin/solution^{/^T-302:}' -- <files>`.
 
@@ -97,9 +121,10 @@ Fallback for any card: `git restore --source='origin/solution^{/^T-302:}' -- <fi
 src/shared/a2a.ts        parts, messages, status updates, serveAgent(), the wire log
 src/agents/<name>/       card.ts (Agent Card) · executor.ts (the agent) · server.ts (run it alone)
 src/orchestrator/        orchestrator.ts (the A2A client) · activate/decide/deposit (CLIs) · messages.ts · state.ts
-scripts/                 agents, cards, trace, evidence, and the lab plumbing (task, scope, doctor, pin-sonnet)
+src/ui/                  server.ts (the demo UI's API) · index.html (the page)
+scripts/                 agents, cards, trace, evidence, ui, and the lab plumbing (task, scope, doctor, pin-sonnet)
 tasks/                   T-301 … T-305
-tests/                   one file per agent, the orchestrator, the cards
+tests/                   one file per agent, the orchestrator, the cards, the UI's API
 data/                    fake applicants and a made-up watchlist
 ```
 
