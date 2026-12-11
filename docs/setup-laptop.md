@@ -2,6 +2,8 @@
 
 You need Node 22 or later, Git and Claude Code. On Windows, use **Git Bash** for every command in this repo.
 
+Step-by-step guides for Windows, Ubuntu and GitHub Codespaces, including the free GitHub Copilot option: [ainative-setup](https://github.com/vaibhavvashishtha/ainative-setup).
+
 ## 1. Tools
 
 | Tool | Install | Check |
