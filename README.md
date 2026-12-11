@@ -72,7 +72,8 @@ line that shows it: [docs/a2a-primer.md](docs/a2a-primer.md).
 | `npm run doctor` / `npm run pin-sonnet` | Check your machine / pin Claude Code to Sonnet |
 
 `activate`, `decide`, `deposit` and `trace` accept `--kyc URL`, `--screening URL` and `--funding URL` to point at
-another agent (the `extra/python-kyc` branch uses `--kyc http://localhost:4111`).
+another agent (the `extra/python-kyc` branch uses `--kyc http://localhost:4111`, `extra/java-kyc` uses
+`--kyc http://localhost:4112`).
 
 ## Agent Card rules (`npm run cards -- --check`)
 
@@ -88,6 +89,7 @@ as JSON. The Screening Agent's card must also say that a possible match is decid
 | `lab/after-T-301`, `lab/after-T-302` | Checkpoints: main plus the cards up to that one |
 | `solution` | main plus T-301 … T-305, one commit per card (`T-30x: …`) |
 | `extra/python-kyc` | The KYC Agent rewritten with the A2A Python SDK, on port 4111 |
+| `extra/java-kyc` | The KYC Agent rewritten with the A2A Java SDK (Quarkus), on port 4112; see `agents-java/README.md` |
 
 Fallback for any card: `git restore --source='origin/solution^{/^T-302:}' -- <files>`.
 

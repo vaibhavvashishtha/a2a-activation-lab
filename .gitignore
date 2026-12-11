@@ -9,3 +9,6 @@ __pycache__/
 
 # Instructor notes stay on the instructor's machine
 docs/instructor/
+
+# Java build output
+agents-java/target/

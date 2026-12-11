@@ -19,7 +19,7 @@ export function loadApplicant(applicationId: string | undefined): Applicant {
   return found;
 }
 
-// --kyc http://localhost:4111 points one agent somewhere else (e.g. the Python KYC Agent).
+// --kyc http://localhost:4111 points one agent somewhere else (e.g. the Python KYC Agent; the Java one is on 4112).
 export function urlsFromArgs(args: string[]): AgentUrls {
   const urls = { ...DEFAULT_URLS };
   for (const agent of AGENT_NAMES) {
